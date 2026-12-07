@@ -9,7 +9,12 @@ export const WEBSITE_PAGES = [
     description:
       "Hero, impact, story, principles, chapters map, eight ways, partners, voices, and donate account",
   },
-  { key: "about", title: "About", description: "Story, founder & CEO messages, values, and programs" },
+  { key: "about", title: "About", description: "Story, founder & CEO messages, and values" },
+  {
+    key: "programs",
+    title: "Programs",
+    description: "Programs list, full details and photos for each program page",
+  },
   { key: "chapters", title: "Chapters", description: "Page header only — chapter cards load from Chapters DB" },
   { key: "mission", title: "Mission & Vision", description: "Mission and vision cards" },
   { key: "leadership", title: "Team", description: "Team page — groups, photos, phone, email, Instagram, LinkedIn, Facebook" },

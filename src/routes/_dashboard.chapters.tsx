@@ -5,6 +5,7 @@ import { Eye, Loader2, Plus, Search, Trash2, UserCog } from "lucide-react";
 import { PageHeader, PageShell } from "@/components/dashboard/page-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -61,6 +62,11 @@ type ChapterRow = {
   president?: ChapterPresident | string;
   status: "active" | "inactive";
   established?: string | null;
+  description?: string;
+  details?: string;
+  address?: string;
+  contactPhone?: string;
+  contactEmail?: string;
   monthlyBudget?: number;
   budgetThreshold?: number;
   monthlySpent?: number;
@@ -196,8 +202,28 @@ const emptyForm = {
   presidentEmail: "",
   presidentPassword: "",
   established: "",
+  description: "",
+  details: "",
+  address: "",
+  contactPhone: "",
+  contactEmail: "",
   image: null as File | null,
 };
+
+const emptyProfile = {
+  established: "",
+  description: "",
+  details: "",
+  address: "",
+  contactPhone: "",
+  contactEmail: "",
+};
+
+function toDateInput(value?: string | null) {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+}
 
 function ChaptersPage() {
   const { user } = useAuth();
@@ -219,6 +245,8 @@ function ChaptersPage() {
   const [deleteTarget, setDeleteTarget] = useState<ChapterRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [profile, setProfile] = useState(emptyProfile);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [memberDetailOpen, setMemberDetailOpen] = useState(false);
   const [memberDetailLoading, setMemberDetailLoading] = useState(false);
@@ -278,6 +306,15 @@ function ChaptersPage() {
   async function refreshDetails(chapterId: string) {
     const res = await api<{ success: true; data: ChapterDetails }>(`/chapters/${chapterId}/details`);
     setDetails(res.data);
+    const c = res.data.chapter;
+    setProfile({
+      established: toDateInput(c.established),
+      description: c.description || "",
+      details: c.details || "",
+      address: c.address || "",
+      contactPhone: c.contactPhone || "",
+      contactEmail: c.contactEmail || "",
+    });
     setNewPresidentId("");
   }
 
@@ -397,6 +434,11 @@ function ChaptersPage() {
       if (form.presidentEmail.trim()) body.append("presidentEmail", form.presidentEmail.trim());
       if (form.presidentPassword) body.append("presidentPassword", form.presidentPassword);
       if (form.image) body.append("image", form.image);
+      body.append("description", form.description.trim());
+      body.append("details", form.details.trim());
+      body.append("address", form.address.trim());
+      body.append("contactPhone", form.contactPhone.trim());
+      body.append("contactEmail", form.contactEmail.trim());
 
       await api("/chapters", {
         method: "POST",
@@ -433,6 +475,26 @@ function ChaptersPage() {
     }
   }
 
+  async function onSaveProfile() {
+    if (!detailChapterId) return;
+    setSavingProfile(true);
+    try {
+      await api(`/chapters/${detailChapterId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...profile,
+          established: profile.established || null,
+        }),
+      });
+      toast.success("Public profile saved");
+      await Promise.all([refreshDetails(detailChapterId), load()]);
+    } catch (err) {
+      toast.error(err instanceof ApiRequestError ? err.message : "Failed to save profile");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
   async function onReplaceImage(file: File | null) {
     if (!file || !detailChapterId) return;
     setUploadingImage(true);
@@ -465,7 +527,7 @@ function ChaptersPage() {
                   <Plus className="h-4 w-4" /> New chapter
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                 <form onSubmit={(e) => void onCreate(e)}>
                   <DialogHeader>
                     <DialogTitle>Create new chapter</DialogTitle>
@@ -542,13 +604,64 @@ function ChaptersPage() {
                       />
                     </div>
                     <div className="grid gap-1.5">
-                      <Label htmlFor="launch">Launch date</Label>
+                      <Label htmlFor="launch">Creation date</Label>
                       <Input
                         id="launch"
                         type="date"
                         value={form.established}
                         onChange={(e) => setForm((f) => ({ ...f, established: e.target.value }))}
                       />
+                    </div>
+                    <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Public profile (website chapter page)
+                    </p>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="chapter-description">Short description</Label>
+                      <Textarea
+                        id="chapter-description"
+                        rows={2}
+                        maxLength={400}
+                        placeholder="One or two lines shown on the chapter card"
+                        value={form.description}
+                        onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="chapter-details">Full details</Label>
+                      <Textarea
+                        id="chapter-details"
+                        rows={5}
+                        placeholder="History, work done, areas served. Leave a blank line between paragraphs."
+                        value={form.details}
+                        onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="chapter-address">Office address</Label>
+                      <Input
+                        id="chapter-address"
+                        value={form.address}
+                        onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                      />
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="chapter-phone">Contact phone</Label>
+                        <Input
+                          id="chapter-phone"
+                          value={form.contactPhone}
+                          onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="chapter-email">Contact email</Label>
+                        <Input
+                          id="chapter-email"
+                          type="email"
+                          value={form.contactEmail}
+                          onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
+                        />
+                      </div>
                     </div>
                   </div>
                   <DialogFooter>
@@ -753,6 +866,78 @@ function ChaptersPage() {
                       </div>
                     ) : null}
                   </div>
+                  {isCeo ? (
+                    <div className="space-y-3 rounded-xl border border-border p-4">
+                      <div>
+                        <p className="text-sm font-semibold">Public profile</p>
+                        <p className="text-xs text-muted-foreground">
+                          Shown on this chapter&apos;s &ldquo;See details&rdquo; page on the website.
+                        </p>
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="profile-established">Creation date</Label>
+                        <Input
+                          id="profile-established"
+                          type="date"
+                          value={profile.established}
+                          onChange={(e) => setProfile((p) => ({ ...p, established: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="profile-description">Short description</Label>
+                        <Textarea
+                          id="profile-description"
+                          rows={2}
+                          maxLength={400}
+                          value={profile.description}
+                          onChange={(e) => setProfile((p) => ({ ...p, description: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="profile-details">Full details</Label>
+                        <Textarea
+                          id="profile-details"
+                          rows={6}
+                          placeholder="Leave a blank line between paragraphs."
+                          value={profile.details}
+                          onChange={(e) => setProfile((p) => ({ ...p, details: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="profile-address">Office address</Label>
+                        <Input
+                          id="profile-address"
+                          value={profile.address}
+                          onChange={(e) => setProfile((p) => ({ ...p, address: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="profile-phone">Contact phone</Label>
+                          <Input
+                            id="profile-phone"
+                            value={profile.contactPhone}
+                            onChange={(e) => setProfile((p) => ({ ...p, contactPhone: e.target.value }))}
+                          />
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="profile-email">Contact email</Label>
+                          <Input
+                            id="profile-email"
+                            type="email"
+                            value={profile.contactEmail}
+                            onChange={(e) => setProfile((p) => ({ ...p, contactEmail: e.target.value }))}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <Button size="sm" onClick={() => void onSaveProfile()} disabled={savingProfile}>
+                          {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                          Save profile
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="rounded-xl border border-border">
                     <Table>
                       <TableBody>

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Loader2, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ImagePlus, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader, PageShell } from "@/components/dashboard/page-shell";
@@ -30,6 +30,9 @@ type WebsiteEventRow = {
   location: string;
   capacity?: string;
   description?: string;
+  details?: string;
+  imageUrl?: string;
+  time?: string;
   published?: boolean;
   chapter?: { _id: string; name?: string; city?: string } | null;
 };
@@ -50,8 +53,14 @@ const emptyForm = {
   location: "",
   capacity: "",
   description: "",
+  details: "",
+  imageUrl: "",
+  time: "",
+  chapter: "",
   published: true,
 };
+
+type ChapterOption = { _id: string; name: string; city?: string };
 
 function toDateInput(iso: string) {
   try {
@@ -72,6 +81,37 @@ function WebsiteEventsPage() {
   const [regs, setRegs] = useState<RegistrationRow[]>([]);
   const [regsTitle, setRegsTitle] = useState("");
   const [regsLoading, setRegsLoading] = useState(false);
+  const [chapters, setChapters] = useState<ChapterOption[]>([]);
+  const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    api<{ success: true; data: ChapterOption[] }>("/chapters")
+      .then((res) => setChapters(res.data || []))
+      .catch(() => setChapters([]));
+  }, []);
+
+  async function uploadImage(file: File | null) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file");
+      return;
+    }
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await api<{ success: true; data: { url: string } }>("/website/upload-image", {
+        method: "POST",
+        body,
+      });
+      setForm((f) => ({ ...f, imageUrl: res.data.url }));
+      toast.success("Image uploaded");
+    } catch (err) {
+      toast.error(err instanceof ApiRequestError ? err.message : "Image upload failed");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,6 +143,10 @@ function WebsiteEventsPage() {
       location: row.location || "",
       capacity: row.capacity || "",
       description: row.description || "",
+      details: row.details || "",
+      imageUrl: row.imageUrl || "",
+      time: row.time || "",
+      chapter: row.chapter?._id || "",
       published: row.published !== false,
     });
     setFormOpen(true);
@@ -118,6 +162,10 @@ function WebsiteEventsPage() {
         location: form.location.trim(),
         capacity: form.capacity.trim(),
         description: form.description.trim(),
+        details: form.details.trim(),
+        imageUrl: form.imageUrl,
+        time: form.time.trim(),
+        chapter: form.chapter || null,
         published: form.published,
       };
       if (editingId) {
@@ -231,7 +279,7 @@ function WebsiteEventsPage() {
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-lg sm:rounded-2xl">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto sm:rounded-2xl">
           <DialogHeader>
             <DialogTitle>{editingId ? "Edit event" : "Add event"}</DialogTitle>
           </DialogHeader>
@@ -263,20 +311,82 @@ function WebsiteEventsPage() {
                 />
               </div>
             </div>
-            <div>
-              <Label>Capacity (e.g. 3,000 meals)</Label>
-              <Input
-                value={form.capacity}
-                onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))}
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label>Time (optional)</Label>
+                <Input
+                  placeholder="e.g. 10:00 AM – 4:00 PM"
+                  value={form.time}
+                  onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label>Capacity (e.g. 3,000 meals)</Label>
+                <Input
+                  value={form.capacity}
+                  onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))}
+                />
+              </div>
             </div>
             <div>
-              <Label>Description (optional)</Label>
+              <Label>Organised by (donations go to this chapter)</Label>
+              <select
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={form.chapter}
+                onChange={(e) => setForm((f) => ({ ...f, chapter: e.target.value }))}
+              >
+                <option value="">Serve Humanity (org-wide — main donation account)</option>
+                {chapters.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                    {c.city ? ` — ${c.city}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>Short description (event card)</Label>
               <Textarea
-                rows={3}
+                rows={2}
                 value={form.description}
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               />
+            </div>
+            <div>
+              <Label>Full details (event page)</Label>
+              <Textarea
+                rows={6}
+                placeholder="Agenda, what to bring, who it helps… Leave a blank line between paragraphs."
+                value={form.details}
+                onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Event photo (optional)</Label>
+              {form.imageUrl ? (
+                <img src={form.imageUrl} alt="" className="h-36 w-full rounded-lg border border-border object-cover" />
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input px-3 py-1.5 text-sm hover:bg-muted">
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                  {form.imageUrl ? "Replace photo" : "Upload photo"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      void uploadImage(e.target.files?.[0] ?? null);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {form.imageUrl ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setForm((f) => ({ ...f, imageUrl: "" }))}>
+                    <Trash2 className="h-4 w-4" /> Remove
+                  </Button>
+                ) : null}
+              </div>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
               <Label htmlFor="published">Published on website</Label>

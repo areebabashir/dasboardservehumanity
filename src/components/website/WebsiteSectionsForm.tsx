@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -99,6 +99,78 @@ function TextInput({
   );
 }
 
+/** Public website pages a button can link to (keep in sync with frontend/src/App.tsx routes). */
+const SITE_LINKS: { value: string; label: string }[] = [
+  { value: "/", label: "Home" },
+  { value: "/about", label: "About" },
+  { value: "/mission", label: "Mission" },
+  { value: "/team", label: "Team" },
+  { value: "/chapters", label: "Chapters" },
+  { value: "/events", label: "Events" },
+  { value: "/gallery", label: "Gallery" },
+  { value: "/volunteer", label: "Volunteer" },
+  { value: "/donate", label: "Donate" },
+  { value: "/contact", label: "Contact" },
+  { value: "/faq", label: "FAQ" },
+  { value: "/programs", label: "Programs" },
+  { value: "/login", label: "Login" },
+  { value: "/register", label: "Register" },
+];
+
+const CUSTOM_LINK = "__custom__";
+
+function LinkSelect({
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: string;
+}) {
+  const isKnown = value === "" || SITE_LINKS.some((l) => l.value === value);
+  const [custom, setCustom] = useState(!isKnown);
+  const selectValue = custom || !isKnown ? CUSTOM_LINK : value;
+
+  return (
+    <Field label={label} hint={hint}>
+      <div className="space-y-2">
+        <select
+          className="flex h-11 w-full items-center rounded-md border border-input bg-background px-3 text-sm leading-none shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          value={selectValue}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === CUSTOM_LINK) {
+              setCustom(true);
+              return;
+            }
+            setCustom(false);
+            onChange(v);
+          }}
+        >
+          <option value="">— No link —</option>
+          {SITE_LINKS.map((l) => (
+            <option key={l.value} value={l.value}>
+              {l.label} ({l.value})
+            </option>
+          ))}
+          <option value={CUSTOM_LINK}>Custom URL…</option>
+        </select>
+        {selectValue === CUSTOM_LINK && (
+          <Input
+            className="h-11"
+            placeholder="https://… or /page"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
+      </div>
+    </Field>
+  );
+}
+
 function HeroFields({
   hero,
   onChange,
@@ -111,20 +183,7 @@ function HeroFields({
   const set = (key: string, value: string) => onChange({ ...hero, [key]: value });
 
   if (variant === "home") {
-    return (
-      <Section title="Top banner (Hero)" description="Main headline visitors see first on the home page.">
-        <TextInput label="Small label above title" value={str(hero.eyebrow)} onChange={(v) => set("eyebrow", v)} />
-        <TextInput label="Title (first part)" value={str(hero.titlePrefix)} onChange={(v) => set("titlePrefix", v)} hint='e.g. "Together We"' />
-        <TextInput label="Highlighted title words" value={str(hero.titleHighlight)} onChange={(v) => set("titleHighlight", v)} hint='e.g. "Build Hope"' />
-        <div className="sm:col-span-2">
-          <TextInput label="Subtitle" value={str(hero.subtitle)} onChange={(v) => set("subtitle", v)} multiline />
-        </div>
-        <TextInput label="Primary button text" value={str(hero.primaryCta)} onChange={(v) => set("primaryCta", v)} />
-        <TextInput label="Primary button link" value={str(hero.primaryCtaLink)} onChange={(v) => set("primaryCtaLink", v)} hint="e.g. /donate" />
-        <TextInput label="Secondary button text" value={str(hero.secondaryCta)} onChange={(v) => set("secondaryCta", v)} />
-        <TextInput label="Secondary button link" value={str(hero.secondaryCtaLink)} onChange={(v) => set("secondaryCtaLink", v)} hint="e.g. /volunteer" />
-      </Section>
-    );
+    return <HeroSlidesFields hero={hero} onChange={onChange} />;
   }
 
   return (
@@ -141,6 +200,191 @@ function HeroFields({
         <TextInput label="Description" value={str(hero.description)} onChange={(v) => set("description", v)} multiline />
       </div>
     </Section>
+  );
+}
+
+type HeroSlide = {
+  mediaType?: "image" | "video";
+  mediaUrl?: string;
+  eyebrow?: string;
+  titlePrefix?: string;
+  titleHighlight?: string;
+  subtitle?: string;
+  primaryCta?: string;
+  primaryCtaLink?: string;
+  secondaryCta?: string;
+  secondaryCtaLink?: string;
+};
+
+const EMPTY_SLIDE: HeroSlide = {
+  mediaType: "image",
+  mediaUrl: "",
+  eyebrow: "",
+  titlePrefix: "New slide",
+  titleHighlight: "",
+  subtitle: "",
+  primaryCta: "Donate Now",
+  primaryCtaLink: "/donate",
+  secondaryCta: "",
+  secondaryCtaLink: "",
+};
+
+/** Home banner carousel: any number of slides, each with its own image/video and copy. */
+function HeroSlidesFields({
+  hero,
+  onChange,
+}: {
+  hero: Record<string, unknown>;
+  onChange: (hero: Record<string, unknown>) => void;
+}) {
+  const slides = asArr<HeroSlide>(hero.slides);
+  const setSlides = (next: HeroSlide[]) => onChange({ ...hero, slides: next });
+  const update = (i: number, changes: Partial<HeroSlide>) =>
+    setSlides(slides.map((s, j) => (j === i ? { ...s, ...changes } : s)));
+  const move = (i: number, dir: -1 | 1) => {
+    const target = i + dir;
+    if (target < 0 || target >= slides.length) return;
+    const next = [...slides];
+    [next[i], next[target]] = [next[target]!, next[i]!];
+    setSlides(next);
+  };
+
+  return (
+    <Section
+      title="Top banner slides (Hero)"
+      description="Each slide shows its own background image or video and its own text. Slides rotate automatically; visitors can also use the left/right arrows."
+    >
+      <ListToolbar title={`Slides (${slides.length})`} addLabel="Add slide" onAdd={() => setSlides([...slides, { ...EMPTY_SLIDE }])} />
+      {slides.length === 0 ? (
+        <p className="sm:col-span-2 text-xs text-muted-foreground">
+          No slides yet. The website will show the default banner photo until you add one.
+        </p>
+      ) : null}
+      {slides.map((s, i) => (
+        <ItemCard key={i} index={i} label="Slide" onRemove={() => setSlides(slides.filter((_, j) => j !== i))}>
+          <div className="sm:col-span-2 flex gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={i === 0} onClick={() => move(i, -1)}>
+              <ArrowUp className="h-4 w-4" />
+              Move up
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={i === slides.length - 1} onClick={() => move(i, 1)}>
+              <ArrowDown className="h-4 w-4" />
+              Move down
+            </Button>
+          </div>
+          <SlideMediaField
+            mediaType={s.mediaType === "video" ? "video" : "image"}
+            mediaUrl={str(s.mediaUrl)}
+            onChange={(mediaType, mediaUrl) => update(i, { mediaType, mediaUrl })}
+          />
+          <TextInput label="Small label above title" value={str(s.eyebrow)} onChange={(v) => update(i, { eyebrow: v })} />
+          <TextInput label="Title (first part)" value={str(s.titlePrefix)} onChange={(v) => update(i, { titlePrefix: v })} hint='e.g. "Together We"' />
+          <TextInput label="Highlighted title words" value={str(s.titleHighlight)} onChange={(v) => update(i, { titleHighlight: v })} hint='Shown in orange, e.g. "Build Hope"' />
+          <div className="sm:col-span-2">
+            <TextInput label="Subtitle" value={str(s.subtitle)} onChange={(v) => update(i, { subtitle: v })} multiline />
+          </div>
+          <TextInput label="Primary button text" value={str(s.primaryCta)} onChange={(v) => update(i, { primaryCta: v })} hint="Leave empty to hide" />
+          <LinkSelect label="Primary button link" value={str(s.primaryCtaLink)} onChange={(v) => update(i, { primaryCtaLink: v })} />
+          <TextInput label="Secondary button text" value={str(s.secondaryCta)} onChange={(v) => update(i, { secondaryCta: v })} hint="Leave empty to hide" />
+          <LinkSelect label="Secondary button link" value={str(s.secondaryCtaLink)} onChange={(v) => update(i, { secondaryCtaLink: v })} />
+        </ItemCard>
+      ))}
+    </Section>
+  );
+}
+
+function SlideMediaField({
+  mediaType,
+  mediaUrl,
+  onChange,
+}: {
+  mediaType: "image" | "video";
+  mediaUrl: string;
+  onChange: (mediaType: "image" | "video", mediaUrl: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function onPick(file: File | null) {
+    if (!file) return;
+    const isVideo = file.type.startsWith("video/");
+    if (!isVideo && !file.type.startsWith("image/")) {
+      toast.error("Please choose an image (JPG, PNG, WebP) or a video (MP4, WebM)");
+      return;
+    }
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await api<{ success: true; data: { url: string; mediaType?: "image" | "video" } }>(
+        "/website/upload-image",
+        { method: "POST", body: form },
+      );
+      onChange(res.data.mediaType ?? (isVideo ? "video" : "image"), res.data.url);
+      toast.success(isVideo ? "Video uploaded" : "Image uploaded");
+    } catch (err) {
+      toast.error(err instanceof ApiRequestError ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="sm:col-span-2 space-y-2">
+      <Label className="text-sm font-medium">Background image or video</Label>
+      {mediaUrl ? (
+        <div className="overflow-hidden rounded-lg border border-border bg-black">
+          {mediaType === "video" ? (
+            <video src={mediaUrl} className="h-44 w-full object-cover" muted loop autoPlay playsInline />
+          ) : (
+            <img src={mediaUrl} alt="" className="h-44 w-full object-cover" />
+          )}
+        </div>
+      ) : (
+        <div className="flex h-44 items-center justify-center rounded-lg border border-dashed border-border bg-muted/30 px-4 text-center text-xs text-muted-foreground">
+          No media. The website's default banner photo will be used.
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+          className="hidden"
+          onChange={(e) => void onPick(e.target.files?.[0] ?? null)}
+        />
+        <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => inputRef.current?.click()}>
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+          {mediaUrl ? "Replace image / video" : "Upload image / video"}
+        </Button>
+        {mediaUrl ? (
+          <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => onChange("image", "")}>
+            <Trash2 className="h-4 w-4" />
+            Remove
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Input
+          placeholder="…or paste an image / video URL"
+          value={mediaUrl}
+          onChange={(e) => onChange(mediaType, e.target.value.trim())}
+        />
+        <select
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          value={mediaType}
+          onChange={(e) => onChange(e.target.value === "video" ? "video" : "image", mediaUrl)}
+          aria-label="Media type"
+        >
+          <option value="image">Image</option>
+          <option value="video">Video</option>
+        </select>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Large videos (over ~4 MB) may fail to upload; host them elsewhere and paste the direct .mp4 link instead.
+      </p>
+    </div>
   );
 }
 
@@ -281,7 +525,6 @@ export function WebsiteSectionsForm({
 
   if (page === "home") {
     const hero = asObj(sections.hero);
-    const stats = asArr<{ label?: string; value?: string }>(sections.stats);
     const story = asObj(sections.story);
     const storyPoints = asArr<string>(story.points).map((p) => (typeof p === "string" ? p : ""));
     const sideStats = asArr<{ value?: string; label?: string }>(story.sideStats);
@@ -308,41 +551,6 @@ export function WebsiteSectionsForm({
     return (
       <div className="space-y-5">
         <HeroFields hero={hero} variant="home" onChange={(h) => patch(["hero"], h)} />
-        <Section title="Hero impact cards" description="Live stats shown beside the home banner.">
-          <ListToolbar
-            title="Stats"
-            addLabel="Add stat"
-            onAdd={() => patch(["stats"], [...stats, { label: "New label", value: "0" }])}
-          />
-          {stats.map((s, i) => (
-            <ItemCard
-              key={i}
-              index={i}
-              label="Stat"
-              onRemove={() => patch(["stats"], stats.filter((_, j) => j !== i))}
-            >
-              <TextInput
-                label="Label"
-                value={str(s.label)}
-                onChange={(v) => {
-                  const next = [...stats];
-                  next[i] = { ...s, label: v };
-                  patch(["stats"], next);
-                }}
-              />
-              <TextInput
-                label="Value"
-                value={str(s.value)}
-                onChange={(v) => {
-                  const next = [...stats];
-                  next[i] = { ...s, value: v };
-                  patch(["stats"], next);
-                }}
-              />
-            </ItemCard>
-          ))}
-        </Section>
-
         <Section title="Our story" description="Homepage story section with quote card.">
           <TextInput label="Small label" value={str(story.eyebrow)} onChange={(v) => patch(["story", "eyebrow"], v)} />
           <TextInput label="Title (first part)" value={str(story.title)} onChange={(v) => patch(["story", "title"], v)} />
@@ -355,7 +563,7 @@ export function WebsiteSectionsForm({
             <TextInput label="Body" value={str(story.body)} onChange={(v) => patch(["story", "body"], v)} multiline />
           </div>
           <TextInput label="Button text" value={str(story.cta)} onChange={(v) => patch(["story", "cta"], v)} />
-          <TextInput label="Button link" value={str(story.ctaLink)} onChange={(v) => patch(["story", "ctaLink"], v)} />
+          <LinkSelect label="Button link" value={str(story.ctaLink)} onChange={(v) => patch(["story", "ctaLink"], v)} />
           <TextInput label="Quote card label" value={str(story.estLabel)} onChange={(v) => patch(["story", "estLabel"], v)} />
           <TextInput label="Quote attribution" value={str(story.quoteAttr)} onChange={(v) => patch(["story", "quoteAttr"], v)} />
           <div className="sm:col-span-2">
@@ -630,7 +838,7 @@ export function WebsiteSectionsForm({
             <TextInput label="Body" value={str(about.body)} onChange={(v) => patch(["aboutTeaser", "body"], v)} multiline />
           </div>
           <TextInput label="Button text" value={str(about.cta)} onChange={(v) => patch(["aboutTeaser", "cta"], v)} />
-          <TextInput label="Button link" value={str(about.ctaLink)} onChange={(v) => patch(["aboutTeaser", "ctaLink"], v)} />
+          <LinkSelect label="Button link" value={str(about.ctaLink)} onChange={(v) => patch(["aboutTeaser", "ctaLink"], v)} />
         </Section>
         <Section title="Chapters map" description="Headings for the home map section. Chapter pins load live from Chapters.">
           <TextInput
@@ -754,22 +962,10 @@ export function WebsiteSectionsForm({
     const values = asArr<{ title?: string; body?: string }>(sections.values);
     const founder = asObj(sections.founder);
     const ceo = asObj(sections.ceo);
-    const programs = asObj(sections.programs);
-    const programItems = asArr<{ title?: string; body?: string; stat?: string }>(programs.items);
 
     const setMessage = (key: "founder" | "ceo", field: string, value: string) => {
       const current = asObj(sections[key]);
       patch([key], { ...current, [field]: value });
-    };
-
-    const moveProgram = (i: number, dir: -1 | 1) => {
-      const to = i + dir;
-      if (to < 0 || to >= programItems.length) return;
-      const next = [...programItems];
-      const tmp = next[i]!;
-      next[i] = next[to]!;
-      next[to] = tmp;
-      patch(["programs", "items"], next);
     };
 
     return (
@@ -787,7 +983,7 @@ export function WebsiteSectionsForm({
         <Section title="1 · Our story" description="Left column text + CTA on About.">
           <TextInput label="Section title" value={str(story.title)} onChange={(v) => patch(["story", "title"], v)} />
           <TextInput label="Button text" value={str(story.cta)} onChange={(v) => patch(["story", "cta"], v)} />
-          <TextInput label="Button link" value={str(story.ctaLink)} onChange={(v) => patch(["story", "ctaLink"], v)} hint="e.g. /team" />
+          <LinkSelect label="Button link" value={str(story.ctaLink)} onChange={(v) => patch(["story", "ctaLink"], v)} />
           <ListToolbar
             title="Story paragraphs"
             addLabel="Add paragraph"
@@ -919,117 +1115,11 @@ export function WebsiteSectionsForm({
           </div>
         </Section>
 
-        <Section
-          title="5 · Programs"
-          description="Program cards at the bottom of About (/programs redirects here)."
-        >
-          <TextInput
-            label="Section eyebrow"
-            value={str(programs.eyebrow)}
-            onChange={(v) => patch(["programs"], { ...programs, eyebrow: v })}
-          />
-          <TextInput
-            label="Section title"
-            value={str(programs.title)}
-            onChange={(v) => patch(["programs"], { ...programs, title: v })}
-          />
-          <TextInput
-            label="Highlighted words in title"
-            value={str(programs.titleHighlight)}
-            onChange={(v) => patch(["programs"], { ...programs, titleHighlight: v })}
-          />
-          <div className="sm:col-span-2">
-            <TextInput
-              label="Section description"
-              value={str(programs.description)}
-              onChange={(v) => patch(["programs"], { ...programs, description: v })}
-              multiline
-            />
-          </div>
-          <ListToolbar
-            title={`Program cards (${programItems.length})`}
-            addLabel="Add program"
-            onAdd={() =>
-              patch(["programs", "items"], [...programItems, { title: "", body: "", stat: "" }])
-            }
-          />
-          {programItems.length === 0 ? (
-            <p className="sm:col-span-2 rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              No programs yet. Click “Add program” or save after loading defaults from the server.
-            </p>
-          ) : null}
-          {programItems.map((item, i) => (
-            <div key={i} className="sm:col-span-2 space-y-3 rounded-lg border border-border bg-card p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Program {i + 1}
-                  {item.title ? ` · ${item.title}` : ""}
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  <Button type="button" variant="outline" size="sm" disabled={i === 0} onClick={() => moveProgram(i, -1)}>
-                    Up
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={i === programItems.length - 1}
-                    onClick={() => moveProgram(i, 1)}
-                  >
-                    Down
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive"
-                    onClick={() =>
-                      patch(
-                        ["programs", "items"],
-                        programItems.filter((_, j) => j !== i),
-                      )
-                    }
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Remove
-                  </Button>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <TextInput
-                  label="Title"
-                  value={str(item.title)}
-                  onChange={(v) => {
-                    const next = [...programItems];
-                    next[i] = { ...item, title: v };
-                    patch(["programs", "items"], next);
-                  }}
-                />
-                <TextInput
-                  label="Stat badge"
-                  value={str(item.stat)}
-                  onChange={(v) => {
-                    const next = [...programItems];
-                    next[i] = { ...item, stat: v };
-                    patch(["programs", "items"], next);
-                  }}
-                  hint='e.g. "210K packages"'
-                />
-                <div className="sm:col-span-2">
-                  <TextInput
-                    label="Description"
-                    value={str(item.body)}
-                    multiline
-                    onChange={(v) => {
-                      const next = [...programItems];
-                      next[i] = { ...item, body: v };
-                      patch(["programs", "items"], next);
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
+        <Section title="5 · Programs" description="Program cards at the bottom of the About page.">
+          <p className="sm:col-span-2 rounded-lg border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">
+            Programs now have their own page in this editor. Choose <b>Programs</b> from the page list above to
+            add, edit, reorder or remove programs, their full details and photos.
+          </p>
         </Section>
       </div>
     );
@@ -1316,54 +1406,120 @@ export function WebsiteSectionsForm({
 
   if (page === "programs") {
     const hero = asObj(sections.hero);
-    const items = asArr<{ title?: string; body?: string; stat?: string }>(sections.items);
+    type ProgramItem = {
+      title?: string;
+      body?: string;
+      stat?: string;
+      details?: string;
+      imageUrl?: string;
+    };
+    const items = asArr<ProgramItem>(sections.items);
+    const setItem = (i: number, change: Partial<ProgramItem>) => {
+      const next = [...items];
+      next[i] = { ...next[i], ...change };
+      patch(["items"], next);
+    };
+    const move = (i: number, dir: -1 | 1) => {
+      const to = i + dir;
+      if (to < 0 || to >= items.length) return;
+      const next = [...items];
+      [next[i], next[to]] = [next[to]!, next[i]!];
+      patch(["items"], next);
+    };
+
     return (
       <div className="space-y-5">
+        <div className="rounded-xl border border-brand-orange/25 bg-accent/40 px-4 py-3 text-sm text-foreground">
+          These programs appear on the website <b>/programs</b> page, the home page and the About page.
+          Each program gets its own <b>See details</b> page using the full details and photo below. Click{" "}
+          <b>Save &amp; publish</b> when done.
+        </div>
+
         <HeroFields hero={hero} onChange={(h) => patch(["hero"], h)} />
-        <Section title="Programs">
+
+        <Section title="Programs" description="Order here is the order on the website.">
           <ListToolbar
-            title="Program cards"
+            title={`Programs (${items.length})`}
             addLabel="Add program"
-            onAdd={() => patch(["items"], [...items, { title: "", body: "", stat: "" }])}
+            onAdd={() =>
+              patch(["items"], [...items, { title: "", body: "", stat: "", details: "", imageUrl: "" }])
+            }
           />
+          {items.length === 0 ? (
+            <p className="sm:col-span-2 rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+              No programs yet. Click &ldquo;Add program&rdquo;.
+            </p>
+          ) : null}
           {items.map((item, i) => (
-            <ItemCard
-              key={i}
-              index={i}
-              label="Program"
-              onRemove={() => patch(["items"], items.filter((_, j) => j !== i))}
-            >
-              <TextInput
-                label="Title"
-                value={str(item.title)}
-                onChange={(v) => {
-                  const next = [...items];
-                  next[i] = { ...item, title: v };
-                  patch(["items"], next);
-                }}
-              />
-              <TextInput
-                label="Stat badge"
-                value={str(item.stat)}
-                onChange={(v) => {
-                  const next = [...items];
-                  next[i] = { ...item, stat: v };
-                  patch(["items"], next);
-                }}
-              />
-              <div className="sm:col-span-2">
+            <div key={i} className="sm:col-span-2 space-y-3 rounded-lg border border-border bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Program {i + 1}
+                  {item.title ? ` · ${item.title}` : ""}
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  <Button type="button" variant="outline" size="sm" disabled={i === 0} onClick={() => move(i, -1)}>
+                    <ArrowUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={i === items.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive"
+                    onClick={() => patch(["items"], items.filter((_, j) => j !== i))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Remove
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <TextInput
-                  label="Description"
-                  value={str(item.body)}
-                  multiline
-                  onChange={(v) => {
-                    const next = [...items];
-                    next[i] = { ...item, body: v };
-                    patch(["items"], next);
-                  }}
+                  label="Title"
+                  value={str(item.title)}
+                  onChange={(v) => setItem(i, { title: v })}
+                  hint="Also used for the page link, e.g. /programs/food-security"
+                />
+                <TextInput
+                  label="Stat badge"
+                  value={str(item.stat)}
+                  onChange={(v) => setItem(i, { stat: v })}
+                  hint='e.g. "210K packages"'
+                />
+                <div className="sm:col-span-2">
+                  <TextInput
+                    label="Short description (card)"
+                    value={str(item.body)}
+                    multiline
+                    onChange={(v) => setItem(i, { body: v })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <TextInput
+                    label="Full details (program page)"
+                    value={str(item.details)}
+                    multiline
+                    className="min-h-40"
+                    hint="Shown on the program's “See details” page. Leave a blank line between paragraphs."
+                    onChange={(v) => setItem(i, { details: v })}
+                  />
+                </div>
+                <GalleryImageField
+                  imageUrl={str(item.imageUrl)}
+                  onUploaded={(url) => setItem(i, { imageUrl: url })}
+                  onClear={() => setItem(i, { imageUrl: "" })}
                 />
               </div>
-            </ItemCard>
+            </div>
           ))}
         </Section>
       </div>
